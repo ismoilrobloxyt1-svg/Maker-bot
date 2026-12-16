@@ -8,7 +8,19 @@ def env(k, d=""):
 
 BOT_TOKEN = env("BOT_TOKEN")
 ADMIN_IDS = {int(x) for x in env("ADMIN_IDS").replace(" ", "").split(",") if x.lstrip("-").isdigit()}
-BASE = env("WEBHOOK_BASE_URL") or (("https://" + env("RAILWAY_PUBLIC_DOMAIN")) if env("RAILWAY_PUBLIC_DOMAIN") else "")
+def _placeholder(u):
+    h = u.lower()
+    return any(x in h for x in ("your-app", "your-domain", "yourdomain", "xxxx", "example.com", "example.org", "<", "ilova-nomi", "sizning"))
+
+_raw_base = env("WEBHOOK_BASE_URL")
+_auto = env("RAILWAY_PUBLIC_DOMAIN") or env("RAILWAY_STATIC_URL")
+BASE_PLACEHOLDER = bool(_raw_base and _placeholder(_raw_base))
+if _raw_base and not BASE_PLACEHOLDER:
+    BASE, BASE_SOURCE = _raw_base, "WEBHOOK_BASE_URL"
+elif _auto:  # Railway haqiqiy domenni o'zi beradi — namunaviy qiymat e'tiborga olinmaydi
+    BASE, BASE_SOURCE = _auto, "Railway avtomatik domeni"
+else:
+    BASE, BASE_SOURCE = "", ""
 if BASE and not BASE.startswith("http"):
     BASE = "https://" + BASE
 BASE = BASE.rstrip("/")

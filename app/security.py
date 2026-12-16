@@ -46,7 +46,8 @@ def check_config():
     if not re.fullmatch(r"\d{6,}:[A-Za-z0-9_-]{30,}", C.BOT_TOKEN or ""):
         p.append(("BOT_TOKEN", "Yo'q yoki noto'g'ri. @BotFather bergan to'liq tokenni kiriting (123456:ABC...)."))
     if not (C.BASE or "").startswith("https://"):
-        p.append(("WEBHOOK_BASE_URL", "Yo'q yoki https:// bilan boshlanmaydi. Railway'da Generate Domain bosing va https://xxxx.up.railway.app ni kiriting."))
+        why = "Namunaviy qiymat (your-app...) qoldirilgan. Variables'dan WEBHOOK_BASE_URL ni O'CHIRING — Railway domenini o'zi aniqlaydi — yoki haqiqiy domenni yozing." if C.BASE_PLACEHOLDER else "Domen topilmadi. Railway → Settings → Networking → Generate Domain bosing (WEBHOOK_BASE_URL kiritish shart emas)."
+        p.append(("WEBHOOK_BASE_URL", why))
     if not C.ENC_KEY:
         p.append(("ENCRYPTION_KEY", "O'rnatilmagan. Railway → Variables'ga kamida 32 belgili tasodifiy matn kiriting (pastdagi yo'riqnomaga qarang)."))
     elif len(C.ENC_KEY) < 16:

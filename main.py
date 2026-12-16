@@ -17,70 +17,108 @@ def fail(app, problems):
     log.error("Railway → Service → Variables bo'limida kiriting va qayta deploy qiling.")
     log.error("=" * 60)
 
+async def boot(app):
+    """Og'ir ishga tushirish ishlari FONDA bajariladi: server darhol port ochadi,
+    Railway healthcheck (/health) kechikmasdan javob oladi va konteyner o'ldirilmaydi."""
+    try:
+        log.info("[1/5] Sozlamalar tekshirilmoqda")
+        problems = security.check_config()
+        if problems:
+            return fail(app, problems)
+        try:
+            security.fernet()
+        except Exception as e:
+            return fail(app, [("ENCRYPTION_KEY", str(e))])
+
+        log.info("[2/5] Ma'lumotlar bazasiga ulanilmoqda")
+        last = None
+        for i in range(1, 7):  # Postgres endi ishga tushayotgan bo'lishi mumkin
+            try:
+                await asyncio.wait_for(db.init(), 30)
+                last = None
+                break
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                last = e
+                log.warning("Baza urinishi %d/6 muvaffaqiyatsiz: %s", i, type(e).__name__)
+                await asyncio.sleep(3)
+        if last is not None:
+            return fail(app, [("DATABASE_URL", f"Ma'lumotlar bazasiga ulanib bo'lmadi ({type(last).__name__}). Postgres reference to'g'riligini tekshiring.")])
+
+        log.info("[3/5] Shifrlash kaliti tekshirilmoqda")
+        from sqlalchemy import select, func
+        from app.models import TBot
+        async with db.SessionLocal() as s:
+            fp, old = security.key_fingerprint(), await S.get_setting(s, "enc_fp")
+            n = (await s.execute(select(func.count()).select_from(TBot))).scalar()
+            if old and old != fp and n:
+                return fail(app, [("ENCRYPTION_KEY", f"Avvalgi kalitdan farq qiladi. Bazada {n} ta bot tokeni eski kalit bilan shifrlangan. Eski ENCRYPTION_KEY ni qaytaring.")])
+            if old != fp:
+                await S.set_setting(s, "enc_fp", fp)
+                await s.commit()
+
+        log.info("[4/5] Telegram webhook o'rnatilmoqda")
+        await runtime.startup()
+
+        log.info("[5/5] Rejalashtiruvchi ishga tushirilmoqda")
+        app.state.sched = asyncio.create_task(scheduler.loop())
+        app.state.ready = True
+        log.info("ISMOIL BOT MAKER tayyor: %s", C.BASE)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        fail(app, [("Ishga tushirish", f"{type(e).__name__}: {str(e)[:300]}")])
+
 @asynccontextmanager
 async def lifespan(app):
+    security.install_log_mask()
     app.state.setup = []
-    task = None
-    problems = security.check_config()
-    if problems:
-        fail(app, problems)
-        yield
-        return
-    try:
-        security.fernet()
-    except Exception as e:
-        fail(app, [("ENCRYPTION_KEY", str(e))])
-        yield
-        return
-    try:
-        await db.init()
-    except Exception as e:
-        fail(app, [("DATABASE_URL", f"Ma'lumotlar bazasiga ulanib bo'lmadi ({type(e).__name__}). Postgres reference to'g'riligini tekshiring.")])
-        yield
-        return
-    # Kalit avvalgisidan farq qilsa, saqlangan bot tokenlari ochilmay qoladi — buni oldindan to'xtatamiz
-    from sqlalchemy import select, func
-    from app.models import TBot
-    async with db.SessionLocal() as s:
-        fp, old = security.key_fingerprint(), await S.get_setting(s, "enc_fp")
-        n = (await s.execute(select(func.count()).select_from(TBot))).scalar()
-        if old and old != fp and n:
-            fail(app, [("ENCRYPTION_KEY", f"Avvalgi kalitdan farq qiladi. Bazada {n} ta bot tokeni shu eski kalit bilan shifrlangan. Eski ENCRYPTION_KEY ni qaytaring.")])
-            yield
-            return
-        if old != fp:
-            await S.set_setting(s, "enc_fp", fp)
-            await s.commit()
-    await runtime.startup()
-    task = asyncio.create_task(scheduler.loop())
-    log.info("ISMOIL BOT MAKER ishga tushdi: %s", C.BASE)
+    app.state.ready = False
+    app.state.sched = None
+    boot_task = asyncio.create_task(boot(app))
     yield
-    task.cancel()
-    await runtime.shutdown()
+    log.info("To'xtatish signali qabul qilindi (Railway qayta deploy yoki to'xtatish). Resurslar yopilmoqda.")
+    boot_task.cancel()
+    if app.state.sched:
+        app.state.sched.cancel()
+    try:
+        await runtime.shutdown()
+    except Exception:
+        pass
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-SETUP_HTML = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Sozlash kerak</title>
-<body style="font:16px system-ui;background:#0b0b10;color:#f2f2f7;padding:20px;max-width:640px;margin:auto"><h2 style="color:#22e07a">⚙️ ISMOIL BOT MAKER — sozlash kerak</h2>
-<p>Railway → Service → <b>Variables</b> bo'limida quyidagilarni tuzating, so'ng qayta deploy qiling:</p>%s"""
+PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ISMOIL BOT MAKER</title>
+<body style="font:16px system-ui;background:#0b0b10;color:#f2f2f7;padding:20px;max-width:640px;margin:auto"><h2 style="color:#22e07a">%s</h2>%s"""
 
 @app.middleware("http")
-async def setup_guard(request: Request, call_next):
-    if getattr(app.state, "setup", None) and request.url.path != "/health":
-        if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+async def guard(request: Request, call_next):
+    if request.url.path == "/health":
+        return await call_next(request)
+    html = request.method == "GET" and "text/html" in request.headers.get("accept", "")
+    if app.state.setup:
+        if html:
             items = "".join(f"<p><b>{k}</b><br><span style='color:#ff8fa3'>{v}</span></p>" for k, v in app.state.setup)
-            return HTMLResponse(SETUP_HTML % items, status_code=503)
+            return HTMLResponse(PAGE % ("⚙️ Sozlash kerak", "<p>Railway → Service → <b>Variables</b> da tuzating va qayta deploy qiling:</p>" + items), status_code=503)
         return JSONResponse({"detail": "Server sozlanmagan"}, status_code=503)
+    if not app.state.ready:
+        if html:
+            return HTMLResponse(PAGE % ("⏳ Ishga tushmoqda…", "<p>Bir necha soniyadan keyin sahifani yangilang.</p>"), status_code=503)
+        return JSONResponse({"detail": "Server ishga tushmoqda"}, status_code=503, headers={"Retry-After": "5"})
     return await call_next(request)
 
-from app.api import user as user_api, admin as admin_api
+from app.api import user as user_api, admin as admin_api, shop as shop_api
 app.include_router(user_api.router, prefix="/api")
 app.include_router(admin_api.router, prefix="/api/admin")
+app.include_router(shop_api.router, prefix="/api/shop")
 
 @app.get("/health")
 async def health():
-    st = getattr(app.state, "setup", [])
-    return {"ok": True, "status": "setup_required" if st else "running", "missing": [k for k, _ in st]}
+    st = app.state.setup
+    return {"ok": True, "status": "setup_required" if st else ("running" if app.state.ready else "starting"), "missing": [k for k, _ in st],
+            "bot": runtime.STATUS["bot"], "webhook_url": runtime.STATUS["webhook"], "webhook_error": runtime.STATUS["error"],
+            "pending_updates": runtime.STATUS["pending"], "base_source": C.BASE_SOURCE}
 
 @app.post("/wh/main")
 async def wh_main(req: Request, x_telegram_bot_api_secret_token: str = Header("")):
@@ -102,6 +140,10 @@ NOCACHE = {"Cache-Control": "no-store"}
 @app.get("/app")
 async def user_app():
     return FileResponse("static/index.html", headers=NOCACHE)
+
+@app.get("/shop/{bid}")
+async def shop_page(bid: int):
+    return FileResponse("static/shop.html", headers=NOCACHE)
 
 @app.get("/admin")
 async def admin_page(t: str = ""):

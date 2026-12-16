@@ -55,18 +55,41 @@ async def _restore_hooks():
                 log.warning("hook tiklash bot=%s: %s", r.id, type(e).__name__)
     await asyncio.gather(*(one(r) for r in rows))
 
+STATUS = {"bot": "", "webhook": "", "error": "", "pending": 0}
+
+async def ensure_main_hook(force=False):
+    """Asosiy bot webhook'ini tekshiradi; manzil boshqacha bo'lsa (yoki force) qayta o'rnatadi."""
+    bot = get_main()
+    url = f"{C.BASE}/wh/main"
+    info = await bot.get_webhook_info()
+    if force or info.url != url:
+        await bot.set_webhook(url, secret_token=security.hook_secret("main"), allowed_updates=["message", "callback_query"])
+        info = await bot.get_webhook_info()
+    STATUS.update(webhook=info.url, error=info.last_error_message or "", pending=info.pending_update_count)
+    if info.url != url:
+        log.error("Webhook kutilgan manzilga o'rnatilmadi: %s", info.url)
+    else:
+        log.info("Webhook tayyor: %s | kutilayotgan: %s | oxirgi xato: %s", info.url, info.pending_update_count, info.last_error_message or "yo'q")
+    return info
+
 async def startup():
+    log.info("Webhook bazaviy manzili: %s (manba: %s)", C.BASE, C.BASE_SOURCE)
     try:
-        await get_main().set_webhook(f"{C.BASE}/wh/main", secret_token=security.hook_secret("main"), allowed_updates=["message", "callback_query"])
+        me = await get_main().get_me()
+        STATUS["bot"] = me.username or ""
+        log.info("Bot tokeni to'g'ri: @%s", me.username)
     except Exception as e:
-        log.error("Telegram webhook o'rnatilmadi (%s). BOT_TOKEN va WEBHOOK_BASE_URL ni tekshiring.", type(e).__name__)
+        STATUS["error"] = "BOT_TOKEN noto'g'ri yoki Telegram bilan aloqa yo'q"
+        log.error("BOT_TOKEN tekshiruvi muvaffaqiyatsiz (%s). Tokenni @BotFather'dan qayta oling va Variables'da yangilang.", type(e).__name__)
         return
     try:
+        await ensure_main_hook(force=True)
         from aiogram.types import BotCommand
         await get_main().set_my_commands([BotCommand(command=c, description=d) for c, d in [
             ("start", "Boshlash"), ("newbot", "Bot yaratish"), ("mybots", "Botlarim"), ("wallet", "Hamyon"), ("pay", "Obuna to'lash"), ("ref", "Referal havola")]])
-    except Exception:
-        pass
+    except Exception as e:
+        log.error("Telegram webhook o'rnatilmadi (%s). WEBHOOK_BASE_URL/domenni tekshiring.", type(e).__name__)
+        return
     spawn(_restore_hooks())
 
 async def shutdown():

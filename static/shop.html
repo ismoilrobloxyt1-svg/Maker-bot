@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Telegram Stars</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#060914;--bg2:#0c1230;--card:#ffffff0d;--line:#ffffff1a;--tx:#f4f6ff;--mut:#8f9bc4;--acc:#5b7cff;--acc2:#9b5cff;--gold:#ffd45a;--gold2:#f5a524;--ok:#2be28a;--bad:#ff5d7a;
+--grad:linear-gradient(135deg,#5b7cff,#9b5cff);--gold-grad:linear-gradient(135deg,#ffe27a,#f5a524)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+body{min-height:100vh;background:radial-gradient(90% 50% at 85% -5%,#5b7cff33,transparent 60%),radial-gradient(70% 40% at 0% 25%,#9b5cff22,transparent 60%),linear-gradient(180deg,var(--bg2),var(--bg) 60%);padding:calc(env(safe-area-inset-top) + 8px) 16px calc(170px + env(safe-area-inset-bottom))}
+h1{margin:6px 0 2px;font-size:30px;font-weight:800;letter-spacing:-.6px}
+.sub{color:var(--mut);margin:0 0 14px}
+.view{display:none;animation:in .35s cubic-bezier(.2,.8,.2,1)}.view.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.hero{position:relative;overflow:hidden;height:176px;padding:22px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(120deg,#16205a,#2a1d63 55%,#3b2a4a)}
+.hero b{font-size:26px;letter-spacing:-.4px}.hero span{color:#c9d2ff}
+.hero svg{position:absolute;right:-6px;top:6px;width:170px;height:170px;animation:float 4.5s ease-in-out infinite;filter:drop-shadow(0 12px 34px #f5a52499)}
+@keyframes float{50%{transform:translateY(-9px) rotate(4deg)}}
+.spark{position:absolute;right:70px;top:24px;width:6px;height:6px;border-radius:50%;background:#fff;opacity:.0;animation:tw 3s infinite}
+.spark:nth-child(2){right:150px;top:30px;animation-delay:.6s}.spark:nth-child(3){right:40px;top:130px;animation-delay:1.3s}.spark:nth-child(4){right:110px;top:100px;animation-delay:2s}
+@keyframes tw{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.9;transform:scale(1.3)}}
+label.l{display:block;margin:20px 4px 8px;color:var(--mut);font-size:14px;font-weight:600}
+.field{display:flex;align-items:center;gap:12px;padding:0 16px;height:60px;border-radius:18px;background:var(--card);border:1.5px solid var(--line);transition:.2s}
+.field:focus-within{border-color:var(--acc);box-shadow:0 0 0 4px #5b7cff26}
+.field.ok{border-color:#2be28a88}.field.err{border-color:#ff5d7a88}
+.field i{font-style:normal;color:var(--acc);font-weight:800;font-size:20px;width:22px;text-align:center}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--tx);font:inherit;font-size:19px;font-weight:600}
+.field input::placeholder{color:#5d6a97;font-weight:500}
+.pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.pill.ok{background:#2be28a22;color:var(--ok)}.pill.warn{background:#ffd45a22;color:var(--gold)}.pill.err{background:#ff5d7a22;color:var(--bad)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:54px;border:0;border-radius:18px;font:inherit;font-weight:700;font-size:17px;color:var(--tx);background:var(--card);border:1px solid var(--line);transition:transform .12s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn.main{border:0;background:var(--grad);color:#fff;box-shadow:0 12px 30px #5b7cff55}
+.btn:disabled{opacity:.45;box-shadow:none}
+.price{display:flex;align-items:center;justify-content:space-between;margin:22px 4px 0;color:var(--mut)}
+.price b{color:var(--gold);font-size:18px}
+.chips{display:flex;gap:10px;overflow-x:auto;padding:14px 2px 4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:11px 20px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--tx);font:inherit;font-weight:700;transition:.15s}
+.chip.on{background:var(--grad);border-color:transparent;box-shadow:0 8px 22px #5b7cff55}
+.total{margin-top:20px;padding:20px 22px;display:flex;align-items:center;justify-content:space-between;border:1.5px solid #5b7cff66;background:linear-gradient(135deg,#5b7cff1c,#9b5cff12)}
+.total small{color:var(--mut);font-size:15px}.total b{font-size:34px;letter-spacing:-1px;font-variant-numeric:tabular-nums}.total b em{font-style:normal;font-size:18px;color:var(--mut);margin-left:4px}
+.bal{display:flex;justify-content:space-between;margin:12px 6px 0;color:var(--mut);font-size:14px}.bal .low{color:var(--bad);font-weight:700}
+.cta{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom));padding:12px 16px;background:linear-gradient(180deg,transparent,var(--bg) 55%);z-index:4}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b1030e6;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-top:1px solid var(--line)}
+nav button{background:none;border:0;color:var(--mut);font:inherit;font-size:12px;font-weight:600;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.2s}
+nav button span{font-size:23px;filter:grayscale(1) opacity(.7);transition:.2s}
+nav button.on{color:#fff}nav button.on span{filter:none;transform:translateY(-2px) scale(1.1)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px}
+.row+.row{border-top:1px solid var(--line)}.mut{color:var(--mut)}.sm{font-size:13px}
+.st{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:#5b7cff25;color:#9fb2ff}.st.done{background:#2be28a22;color:var(--ok)}.st.canceled{background:#ff5d7a22;color:var(--bad)}
+.avatar{width:72px;height:72px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:30px;font-weight:800;margin:6px auto 10px;box-shadow:0 12px 30px #5b7cff55}
+.sheet-bg{position:fixed;inset:0;background:#000a;z-index:20;display:none;align-items:flex-end;animation:fade .2s}
+.sheet-bg.on{display:flex}@keyframes fade{from{opacity:0}}
+.sheet{width:100%;padding:12px 20px calc(24px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#10173f;border:1px solid var(--line);animation:up .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}}
+.grab{width:42px;height:5px;background:#ffffff33;border-radius:9px;margin:0 auto 16px}
+.ok-ring{width:96px;height:96px;border-radius:50%;margin:10px auto 14px;display:grid;place-items:center;font-size:46px;background:#2be28a22;color:var(--ok);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%) translateY(-20px);opacity:0;pointer-events:none;background:#1a2255;border:1px solid var(--line);padding:12px 18px;border-radius:16px;z-index:30;max-width:92%;text-align:center;transition:.25s}
+#toast.on{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<section id="v-home" class="view on">
+  <h1 id="ttl">Telegram Stars</h1><p class="sub">Username'ga to'g'ridan-to'g'ri yuboriladi</p>
+  <div class="glass hero">
+    <i class="spark"></i><i class="spark"></i><i class="spark"></i><i class="spark"></i>
+    <svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#f08a12"/></linearGradient></defs>
+      <path d="M100 14l26 55 60 8-44 42 11 60-53-29-53 29 11-60-44-42 60-8z" fill="url(#g)" stroke="#fff3b8" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M100 14l26 55-26 12-26-12z" fill="#fff" opacity=".28"/></svg>
+    <b>Telegram Stars</b><span>Telegram ichidagi token</span>
+  </div>
+
+  <label class="l" for="un">Username</label>
+  <div class="field" id="unf"><i>@</i><input id="un" placeholder="username" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="33"><span class="pill" id="unp" hidden></span></div>
+  <button class="btn" id="chk" style="margin-top:12px">🔎 Tekshirish</button>
+  <div class="sm mut" id="unn" style="margin:8px 6px 0;min-height:18px"></div>
+
+  <div class="price"><span>1 Stars narxi</span><b id="pr">—</b></div>
+  <label class="l" for="qty" style="margin-top:12px">Miqdor</label>
+  <div class="field" id="qf"><i style="color:var(--gold)">★</i><input id="qty" inputmode="numeric" placeholder="50 – 100000" maxlength="6"></div>
+  <div class="chips" id="chips"></div>
+
+  <div class="glass total"><small>Jami</small><b><span id="tot">0</span><em>so'm</em></b></div>
+  <div class="bal"><span>Hisobingiz: <b id="bal" style="color:var(--tx)">0</b> so'm</span><span id="lowmsg"></span></div>
+</section>
+
+<section id="v-topup" class="view">
+  <h1>Hisobni to'ldirish</h1><p class="sub">So'rov yuboring, to'lovdan so'ng admin tasdiqlaydi</p>
+  <div class="glass" style="padding:16px"><label class="l" for="ta" style="margin:0 0 8px">Summa (so'm)</label>
+    <div class="field"><i>₩</i><input id="ta" inputmode="numeric" placeholder="Masalan: 50000" maxlength="9"></div>
+    <div class="chips" id="tchips"></div>
+    <button class="btn main" id="tbtn" style="margin-top:10px">So'rov yuborish</button></div>
+  <div class="glass" id="tinfo" style="padding:16px;margin-top:14px;display:none"></div>
+</section>
+
+<section id="v-profile" class="view">
+  <div style="text-align:center;margin-top:10px"><div class="avatar" id="av">?</div><b style="font-size:21px" id="pn"></b><div class="mut sm" id="pid"></div></div>
+  <div class="glass total" style="margin-top:16px"><small>Balans</small><b><span id="pbal">0</span><em>so'm</em></b></div>
+  <label class="l">Buyurtmalar</label><div class="glass" id="ords"></div>
+</section>
+
+<div class="cta" id="cta"><button class="btn main" id="buy" disabled>Sotib olish</button></div>
+<nav><button data-t="home" class="on"><span>🏠</span>Asosiy</button><button data-t="topup"><span>💳</span>Hisobni to'ldirish</button><button data-t="profile"><span>👤</span>Profil</button></nav>
+
+<div class="sheet-bg" id="sb"><div class="sheet" id="sh"></div></div>
+<div id="toast"></div>
+
+<script>
+const tg=window.Telegram&&Telegram.WebApp||{initData:'',ready(){},expand(){},HapticFeedback:null,initDataUnsafe:{}};
+tg.ready();tg.expand();try{tg.setHeaderColor('#060914');tg.setBackgroundColor('#060914');tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}
+const $=s=>document.querySelector(s),BID=location.pathname.split('/').filter(Boolean).pop();
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('ru-RU');
+const hap=(t='light')=>{try{tg.HapticFeedback&&tg.HapticFeedback.impactOccurred(t)}catch(e){}};
+const note=t=>{try{tg.HapticFeedback&&tg.HapticFeedback.notificationOccurred(t)}catch(e){}};
+let I=null,U={ok:false,verified:false},Q=0,cur='home',busy=false;
+function toast(t,ms=3200){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms)}
+async function api(p,m='GET',b){const r=await fetch(`/api/shop/${BID}${p}`,{method:m,headers:{'Content-Type':'application/json','X-Init-Data':tg.initData},body:b?JSON.stringify(b):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok){let d=j.detail;if(Array.isArray(d))d="Ma'lumot noto'g'ri kiritilgan";throw new Error(d||'Xatolik')}return j}
+function tab(t){cur=t;document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#cta').style.display=t==='home'?'':'none';hap();window.scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+/* animatsiyali jami summa */
+let shown=0;function setTotal(v){const s=shown,d=v-s,t0=performance.now();cancelAnimationFrame(setTotal.r);
+  const step=n=>{const k=Math.min(1,(n-t0)/280),e=1-Math.pow(1-k,3);shown=Math.round(s+d*e);$('#tot').textContent=fmt(shown);if(k<1)setTotal.r=requestAnimationFrame(step)};setTotal.r=requestAnimationFrame(step)}
+
+const RX=/^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+const unv=()=>$('#un').value.trim().replace(/^@+/,'');
+function pill(kind,txt){const p=$('#unp');p.hidden=!kind;p.className='pill '+(kind||'');p.textContent=txt||''}
+function refresh(){
+  const u=unv(),okU=RX.test(u),okQ=Q>=I.min&&Q<=I.max,total=okQ?Q*I.price:0;
+  $('#unf').className='field'+(u?(okU?(U.verified&&U.u===u?' ok':''):' err'):'');
+  if(!u)pill();else if(!okU)pill('err','Noto\'g\'ri');else if(U.u===u&&U.verified)pill('ok','✓ Topildi');else if(U.u===u)pill('warn','Tekshirilmagan');else pill();
+  $('#qf').className='field'+(Q?(okQ?' ok':' err'):'');
+  setTotal(total);
+  const low=okQ&&total>I.balance;$('#lowmsg').innerHTML=low?`<span class="low">Yetmaydi: ${fmt(total-I.balance)} so'm</span>`:'';
+  const b=$('#buy');b.disabled=busy||!(okU&&okQ);b.textContent=low?'💳 Hisobni to\'ldirish':'Sotib olish';b.dataset.low=low?'1':''
+  document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('on',+c.dataset.v===Q))}
+$('#un').oninput=()=>{U={ok:false,verified:false};$('#unn').textContent='';refresh()};
+$('#qty').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);Q=+e.target.value||0;refresh()};
+function chips(el,vals,fn,lab=v=>fmt(v)){el.innerHTML=vals.map(v=>`<button class="chip" data-v="${v}">${lab(v)}</button>`).join('');
+  el.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{hap();fn(+c.dataset.v)})}
+
+$('#chk').onclick=async()=>{const u=unv();if(!RX.test(u)){$('#unf').className='field err';$('#unn').textContent="Username 5–32 belgi: lotin harf, raqam va _ ; harf bilan boshlansin";note('error');return}
+  const b=$('#chk');b.disabled=true;b.textContent='⏳ Tekshirilmoqda…';
+  try{const r=await api('/check','POST',{username:u});U={ok:true,verified:r.verified,u};$('#unn').textContent=r.verified?`✅ ${r.name}`:r.note;note(r.verified?'success':'warning')}
+  catch(e){toast('❌ '+e.message);note('error')}finally{b.disabled=false;b.textContent='🔎 Tekshirish';refresh()}};
+
+function sheet(html){$('#sh').innerHTML='<div class="grab"></div>'+html;$('#sb').classList.add('on')}
+function closeSheet(){$('#sb').classList.remove('on')}
+$('#sb').onclick=e=>{if(e.target.id==='sb'&&!busy)closeSheet()};
+
+$('#buy').onclick=()=>{
+  if($('#buy').dataset.low){tab('topup');$('#ta').value=Math.ceil((Q*I.price-I.balance)/1000)*1000;return}
+  const u=unv(),total=Q*I.price;hap('medium');
+  sheet(`<h2 style="margin:0 0 14px;font-size:22px">Buyurtmani tasdiqlang</h2>
+   <div class="glass"><div class="row"><span class="mut">Qabul qiluvchi</span><b>@${E(u)}</b></div><div class="row"><span class="mut">Miqdor</span><b>⭐ ${fmt(Q)}</b></div>
+   <div class="row"><span class="mut">Jami</span><b style="font-size:20px">${fmt(total)} so'm</b></div><div class="row"><span class="mut">To'ldirilgach qoldiq</span><b>${fmt(I.balance-total)} so'm</b></div></div>
+   ${U.u===u&&U.verified?'':'<p class="sm mut" style="margin:12px 4px 0">⚠️ Username tasdiqlanmagan. Xato yozilgan bo\'lsa, Stars noto\'g\'ri odamga ketishi mumkin.</p>'}
+   <button class="btn main" id="go" style="margin-top:16px">✅ Tasdiqlash va to'lash</button>
+   <button class="btn" id="cn" style="margin-top:10px">Bekor qilish</button>`);
+  $('#cn').onclick=closeSheet;
+  $('#go').onclick=async()=>{if(busy)return;busy=true;const g=$('#go');g.disabled=true;g.textContent='⏳ Yuborilmoqda…';
+    try{const r=await api('/buy','POST',{username:u,qty:Q});I.balance=r.balance;note('success');
+      sheet(`<div class="ok-ring">✓</div><h2 style="text-align:center;margin:0 0 6px">Buyurtma qabul qilindi</h2>
+       <p class="mut" style="text-align:center;margin:0 0 18px">#${r.order_id} · ⭐ ${fmt(Q)} → @${E(u)}<br>Tez orada yuboriladi. Holat botga xabar sifatida keladi.</p>
+       <button class="btn main" id="dn">Yaxshi</button>`);
+      $('#dn').onclick=()=>{closeSheet();$('#qty').value='';Q=0;fill();refresh()}}
+    catch(e){note('error');closeSheet();toast('❌ '+e.message,4200)}finally{busy=false;refresh()}}};
+
+/* To'ldirish */
+$('#tbtn').onclick=async()=>{const a=+($('#ta').value.replace(/\D/g,''));if(a<1000){toast('Kamida 1 000 so\'m');return}
+  const b=$('#tbtn');b.disabled=true;
+  try{const r=await api('/topup','POST',{amount:a});note('success');const t=$('#tinfo');t.style.display='block';
+    t.innerHTML=`<b style="font-size:18px">✅ So'rov #${r.id} yuborildi</b><p class="mut" style="margin:8px 0">${fmt(a)} so'mni quyidagiga o'tkazing, admin tasdiqlagach balansingiz to'ldiriladi:</p>
+     ${r.card?`<div class="field" style="height:auto;padding:14px 16px;margin:8px 0"><input readonly value="${E(r.card)}" onclick="this.select()"></div>`:''}
+     ${r.contact?`<p class="sm mut">Aloqa: ${E(r.contact)}</p>`:''}<p class="sm mut">Chek rasmini botga yuborsangiz, tasdiqlash tezlashadi.</p>`}
+  catch(e){toast('❌ '+e.message)}finally{b.disabled=false}};
+
+function fill(){
+  $('#ttl').textContent='Telegram Stars';$('#pr').textContent=fmt(I.price)+" so'm";$('#bal').textContent=fmt(I.balance);$('#pbal').textContent=fmt(I.balance);
+  $('#pn').textContent=I.name||'Foydalanuvchi';$('#pid').textContent='ID: '+I.id;$('#av').textContent=(I.name||'?').trim().charAt(0).toUpperCase();
+  $('#ords').innerHTML=I.orders.length?I.orders.map(o=>`<div class="row"><div><b class="sm">#${o.id} ${E(o.title)}</b><div class="mut sm">${o.created.slice(0,10)} · ${fmt(o.amount)} so'm</div></div><span class="st ${o.status}">${({new:'Yangi',work:'Jarayonda',done:'Bajarildi',canceled:'Bekor'})[o.status]||o.status}</span></div>`).join(''):'<div class="row mut">Hali buyurtma yo\'q</div>'}
+
+(async()=>{
+  try{I=await api('/info');
+    chips($('#chips'),[50,100,200,500,1000,2000,5000],v=>{$('#qty').value=v;Q=v;refresh()});
+    chips($('#tchips'),[10000,25000,50000,100000,250000],v=>{$('#ta').value=v},v=>fmt(v));
+    fill();refresh()}
+  catch(e){document.body.innerHTML=`<div style="padding:40px 24px;text-align:center"><div style="font-size:54px">🔒</div><h2>${E(e.message)}</h2><p style="color:#8f9bc4">Mini App'ni bot ichidagi «⭐ Stars olish» tugmasi orqali oching.</p></div>`}
+})();
+</script></body></html>

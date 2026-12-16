@@ -10,6 +10,11 @@ log = logging.getLogger("sched")
 
 async def tick():
     now = datetime.utcnow()
+    try:  # domen o'zgargan yoki webhook o'chib qolgan bo'lsa, o'zi tiklaydi
+        from . import runtime
+        await runtime.ensure_main_hook()
+    except Exception as e:
+        log.warning("webhook tekshiruvi: %s", type(e).__name__)
     async with SessionLocal() as s:
         bots = (await s.execute(select(TBot).where(TBot.status == "active"))).scalars().all()
         for t in bots:

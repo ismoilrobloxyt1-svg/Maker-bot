@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, date
 from aiogram import Router, F, BaseMiddleware
 from aiogram.filters import Command, CommandStart, Filter
 from aiogram.types import (Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton as IB,
-                           ReplyKeyboardMarkup, KeyboardButton as KB)
+                           ReplyKeyboardMarkup, KeyboardButton as KB, WebAppInfo)
 from sqlalchemy import select, func
 from .db import SessionLocal
 from .models import *
-from . import services as S
+from . import services as S, config as C
 from .services import esc
 from .botfactory import tenant_bot
 
@@ -20,7 +20,7 @@ MENUS = {
     "contest": [["🎁 Konkurs", "👥 Referal"], ["📊 Qatnashchilar"]],
     "donate": [["🛒 Katalog", "💰 Balans"], ["📦 Buyurtmalarim", "🎟 Promo-kod"]],
     "stars": [["✅ Vazifalar", "📅 Kunlik bonus"], ["🏆 Reyting", "⭐ Almashtirish"], ["📜 Tarix", "👥 Referal"]],
-    "smm": [["🛍 Xizmatlar", "🎁 Gift/NFT"], ["📦 Buyurtmalarim", "💰 Balans"], ["🎟 Promo-kod", "🔑 Ijaralarim"]],
+    "smm": [["⭐ Stars olish", "🛍 Xizmatlar"], ["🎁 Gift/NFT", "💰 Balans"], ["📦 Buyurtmalarim", "🎟 Promo-kod"], ["🔑 Ijaralarim"]],
     "movie": [["🎬 Katalog", "🔍 Qidirish"], ["🆕 Yangi kinolar", "🎭 Janrlar"], ["❤️ Sevimlilar"]],
 }
 
@@ -465,6 +465,14 @@ async def buy_ok(c: CallbackQuery, t, bu_id):
     await post_order_channel(t, o)
     await c.answer()
 
+# ---------- Telegram Stars do'koni (Mini App) ----------
+@router.message(F.text == "⭐ Stars olish")
+async def stars_shop(m: Message, t):
+    if t.type != "smm" or not C.BASE:
+        raise_skip()
+    await m.answer("⭐ <b>Telegram Stars</b>\nUsername kiriting, miqdorni tanlang va hisobingizdan to'lang.",
+                   reply_markup=kb([[IB(text="⭐ Stars olish", web_app=WebAppInfo(url=f"{C.BASE}/shop/{t.id}"))]]))
+
 # ---------- Gift / NFT do'koni ----------
 SORTS = {"l": "🆕 Latest", "o": "🕰 Oldest", "p": "💎 Price"}
 
@@ -815,7 +823,7 @@ HELP = """🔧 <b>Admin buyruqlari</b>
 /setimage — rasm yuborib izohga /setimage yozing
 /setname nom — bot nomi
 /addbtn Tugma | matn · /delbtn Tugma — menyu tugmalari
-/cfg kalit qiymat — rate, daily, ref_bonus, ton_rate, contact
+/cfg kalit qiymat — rate, daily, ref_bonus, ton_rate, contact, star_price (1 Stars narxi, so'm), card (to'lov kartasi)
 <b>Kanallar (alohida 3 ta):</b>
 /setsub @kanal [havola] — majburiy obuna
 /setpromo @kanal — promo e'lonlari
@@ -897,9 +905,10 @@ async def c_delbtn(m: Message, t):
 @router.message(Command("cfg"), IsOwner())
 async def c_cfg(m: Message, t):
     p = args(m).split(maxsplit=1)
-    if len(p) < 2 or p[0] not in ("rate", "daily", "ref_bonus", "ton_rate", "contact"):
-        return await m.answer("/cfg rate|daily|ref_bonus|ton_rate|contact qiymat\nHozir: " + ", ".join(f"{k}={t.cfg.get(k)}" for k in ("rate", "daily", "ref_bonus", "ton_rate", "contact")))
-    v = p[1] if p[0] == "contact" else num(p[1])
+    keys = ("rate", "daily", "ref_bonus", "ton_rate", "contact", "star_price", "card")
+    if len(p) < 2 or p[0] not in keys:
+        return await m.answer("/cfg kalit qiymat\nKalitlar: " + ", ".join(keys) + "\nMasalan: /cfg star_price 220\nHozir: " + ", ".join(f"{k}={esc(t.cfg.get(k))}" for k in keys))
+    v = p[1] if p[0] in ("contact", "card") else num(p[1])
     await upd_cfg(t, **{p[0]: v}); await m.answer("✅ Saqlandi")
 
 async def chan_cmd(m: Message, t, which):

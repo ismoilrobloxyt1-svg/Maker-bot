@@ -3,6 +3,4 @@ __pycache__/
 *.pyc
 *.db
 *.zip
-*.zip
-*.zip
-*.zip
+smoke.db

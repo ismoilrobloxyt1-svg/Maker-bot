@@ -107,7 +107,10 @@ async def create_bot(s, owner_id, type_, token, name="", welcome=""):
     h = sha(token)
     if (await s.execute(select(TBot).where(TBot.token_hash == h))).scalar_one_or_none():
         raise ValueError("Bu token allaqachon ulangan")
-    tmp = make(token)
+    try:
+        tmp = make(token)
+    except Exception:
+        raise ValueError("Token formati noto'g'ri (masalan: 123456789:AAE...)")
     try:
         me = await tmp.get_me()
     except Exception:

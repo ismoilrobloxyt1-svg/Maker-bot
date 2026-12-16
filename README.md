@@ -40,7 +40,7 @@ Bitta FastAPI backend + Aiogram 3 webhook + PostgreSQL. Har bir bot alohida *ten
    | `ADMIN_IDS` | `123456789` (vergul bilan bir nechta) |
    | `DATABASE_URL` | **Add Reference** → Postgres → `DATABASE_URL` |
    | `ENCRYPTION_KEY` | yuqorida yaratilgan kalit (qo'shtirnoqsiz) |
-   | `WEBHOOK_BASE_URL` | 4-qadamdagi domen (oxirida `/` siz) |
+   | `WEBHOOK_BASE_URL` | **Kiritmang** — Railway domeni avtomatik olinadi (faqat o'z domeningiz bo'lsa yozing) |
    | `PAYMENT_CARD` | (ixtiyoriy) to'lov kartasi matni |
 4. **Settings → Networking → Generate Domain** → `https://xxxx.up.railway.app` ni `WEBHOOK_BASE_URL` ga yozing → xizmat qayta deploy bo'ladi.
 5. Tekshirish: brauzerda `https://xxxx.up.railway.app/health` → `{"ok":true}`.
@@ -74,6 +74,22 @@ Agar ular `ismoil-bot-maker` kabi ichki papka ichida bo'lsa — yoki fayllarni r
 yoki Railway → Service → Settings → Source → **Root Directory** ga o'sha papka nomini yozing.
 
 ## Railway Variables (hammasi shu nomda, katta harf bilan)
-`BOT_TOKEN`, `ADMIN_IDS`, `DATABASE_URL`, `WEBHOOK_BASE_URL`, `ENCRYPTION_KEY` (+ ixtiyoriy `PAYMENT_CARD`).
+`BOT_TOKEN`, `ADMIN_IDS`, `DATABASE_URL`, `ENCRYPTION_KEY` (+ ixtiyoriy `PAYMENT_CARD`).
 Muhim: o'zgaruvchilar **bot xizmatiga** (GitHub'dan deploy bo'lgan service) kiritiladi, Postgres xizmatiga emas.
 Biror o'zgaruvchi yo'q yoki xato bo'lsa, ilova qulamaydi: Deploy Logs'da "sozlamalarni tuzating" ro'yxati chiqadi, domeningizni brauzerda ochsangiz ham nima yetishmayotgani ko'rinadi, `/health` esa `missing` ro'yxatini qaytaradi.
+
+## Ishga tushirishdan oldin tekshiruv (ixtiyoriy, Codespaces'da 1 daqiqa)
+```
+pip install -r requirements.txt httpx
+python smoke_test.py
+```
+Barcha qatorlar ✅ bo'lsa, kod to'g'ri ishlayapti (baza mantig'i, referal komissiyasi, promo-kod, kanallarni ajratish, admin himoyasi, API). Telegram'ga ulanmaydi.
+
+## /start javob bermasa
+Brauzerda `https://DOMENINGIZ/health` oching: `webhook_url` sizning haqiqiy domeningiz + `/wh/main` bo'lishi, `bot` — bot username'i, `webhook_error` bo'sh bo'lishi kerak.
+`webhook_url` da `your-app` ko'rinsa — Railway Variables'dan `WEBHOOK_BASE_URL` ni o'chiring va qayta deploy qiling.
+
+## ⭐ Stars do'koni (SMM bot)
+SMM botda «⭐ Stars olish» tugmasi zamonaviy Mini App ochadi: username + tekshirish, miqdor (50–100 000) va tezkor tugmalar, jami summa, tasdiqlash oynasi, hisobni to'ldirish va profil.
+Bot egasi sozlaydi (o'z botida): `/cfg star_price 220` (1 Stars narxi, so'm), `/cfg card 8600 ... Ism` (to'lov kartasi), `/cfg contact @admin`.
+Narx, chegara va balans faqat server tomonida hisoblanadi; majburiy obuna Mini App'da ham har so'rovda tekshiriladi.
