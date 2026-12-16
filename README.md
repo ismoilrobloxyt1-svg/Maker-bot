@@ -14,9 +14,9 @@ Bitta FastAPI backend + Aiogram 3 webhook + PostgreSQL. Har bir bot alohida *ten
 ## 1) Kalitlarni tayyorlash
 1. @BotFather → `/newbot` → platforma boti tokeni (`BOT_TOKEN`).
 2. Telegram ID ingiz: @userinfobot → `ADMIN_IDS`.
-3. `ENCRYPTION_KEY` — Codespaces terminalida:
-   `python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"`
-   (Agar `cryptography` yo'q bo'lsa: `pip install cryptography`). **Bu kalitni yo'qotmang** — tokenlar shu bilan shifrlangan.
+3. `ENCRYPTION_KEY` — kamida 32 belgili tasodifiy matn (har qanday harf/raqam). Telefonda o'zingiz uzun tasodifiy qator yozishingiz yoki Codespaces terminalida:
+   `python3 -c "import secrets;print(secrets.token_urlsafe(48))"`
+   **Bu kalitni bot yaratilgandan keyin o'zgartirmang va yo'qotmang** — bot tokenlari shu bilan shifrlangan. Kalit o'zgarsa, dastur buni aniqlab, ishga tushmaydi va aniq xabar beradi (ma'lumotlar buzilmaydi).
 
 ## 2) GitHub Codespaces orqali GitHub'ga yuklash
 1. github.com → **New repository** (`ismoil-bot-maker`, Private).
@@ -39,7 +39,7 @@ Bitta FastAPI backend + Aiogram 3 webhook + PostgreSQL. Har bir bot alohida *ten
    | `BOT_TOKEN` | BotFather tokeni |
    | `ADMIN_IDS` | `123456789` (vergul bilan bir nechta) |
    | `DATABASE_URL` | **Add Reference** → Postgres → `DATABASE_URL` |
-   | `ENCRYPTION_KEY` | yuqorida yaratilgan kalit |
+   | `ENCRYPTION_KEY` | yuqorida yaratilgan kalit (qo'shtirnoqsiz) |
    | `WEBHOOK_BASE_URL` | 4-qadamdagi domen (oxirida `/` siz) |
    | `PAYMENT_CARD` | (ixtiyoriy) to'lov kartasi matni |
 4. **Settings → Networking → Generate Domain** → `https://xxxx.up.railway.app` ni `WEBHOOK_BASE_URL` ga yozing → xizmat qayta deploy bo'ladi.
@@ -72,3 +72,8 @@ Bu xato Railway fayllarni topa olmaganda chiqadi. GitHub repo **bosh sahifasida*
 `main.py`, `Dockerfile`, `requirements.txt`, `railway.toml`, `start.sh`, papkalar: `app`, `static`, `private`.
 Agar ular `ismoil-bot-maker` kabi ichki papka ichida bo'lsa — yoki fayllarni repo ildiziga ko'chiring,
 yoki Railway → Service → Settings → Source → **Root Directory** ga o'sha papka nomini yozing.
+
+## Railway Variables (hammasi shu nomda, katta harf bilan)
+`BOT_TOKEN`, `ADMIN_IDS`, `DATABASE_URL`, `WEBHOOK_BASE_URL`, `ENCRYPTION_KEY` (+ ixtiyoriy `PAYMENT_CARD`).
+Muhim: o'zgaruvchilar **bot xizmatiga** (GitHub'dan deploy bo'lgan service) kiritiladi, Postgres xizmatiga emas.
+Biror o'zgaruvchi yo'q yoki xato bo'lsa, ilova qulamaydi: Deploy Logs'da "sozlamalarni tuzating" ro'yxati chiqadi, domeningizni brauzerda ochsangiz ham nima yetishmayotgani ko'rinadi, `/health` esa `missing` ro'yxatini qaytaradi.

@@ -1,22 +1,43 @@
 import os
 
 def env(k, d=""):
-    return os.getenv(k, d).strip()
+    v = (os.getenv(k) or d).strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":  # Railway'ga qo'shtirnoq bilan kiritilgan qiymatlar
+        v = v[1:-1].strip()
+    return v
 
 BOT_TOKEN = env("BOT_TOKEN")
 ADMIN_IDS = {int(x) for x in env("ADMIN_IDS").replace(" ", "").split(",") if x.lstrip("-").isdigit()}
-BASE = env("WEBHOOK_BASE_URL").rstrip("/")
+BASE = env("WEBHOOK_BASE_URL") or (("https://" + env("RAILWAY_PUBLIC_DOMAIN")) if env("RAILWAY_PUBLIC_DOMAIN") else "")
+if BASE and not BASE.startswith("http"):
+    BASE = "https://" + BASE
+BASE = BASE.rstrip("/")
+ON_RAILWAY = bool(env("RAILWAY_ENVIRONMENT") or env("RAILWAY_PROJECT_ID"))
 ENC_KEY = env("ENCRYPTION_KEY")
 CARD = env("PAYMENT_CARD", "Admin bilan bog'laning")
 TRIAL_DAYS = 7
 PRICE_MIN, PRICE_MAX = 1000, 10000
 
-_db = env("DATABASE_URL", "sqlite+aiosqlite:///./dev.db")
-if _db.startswith("postgres://"):
-    _db = _db.replace("postgres://", "postgresql+asyncpg://", 1)
-elif _db.startswith("postgresql://"):
-    _db = _db.replace("postgresql://", "postgresql+asyncpg://", 1)
-DB_URL = _db
+RAW_DB = env("DATABASE_URL")
+DB_CONNECT_ARGS = {}
+
+def _norm_db(u):
+    if not u:
+        return "sqlite+aiosqlite:///./dev.db"
+    for old in ("postgres://", "postgresql://"):
+        if u.startswith(old):
+            u = "postgresql+asyncpg://" + u[len(old):]
+    if u.startswith("postgresql+asyncpg://") and "?" in u:  # asyncpg sslmode parametrini tanimaydi
+        from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+        sp = urlsplit(u)
+        q = dict(parse_qsl(sp.query))
+        mode = q.pop("sslmode", None) or q.pop("ssl", None)
+        if mode in ("require", "verify-ca", "verify-full", "true", "1"):
+            DB_CONNECT_ARGS["ssl"] = True
+        u = urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
+    return u
+
+DB_URL = _norm_db(RAW_DB)
 
 TYPES = {
     "contest": {"name": "Konkurs bot", "emoji": "🎁", "price": 2000, "desc": "Konkurs, referal, majburiy obuna, g'oliblarni tasodifiy aniqlash"},

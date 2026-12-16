@@ -56,10 +56,11 @@ async def _restore_hooks():
     await asyncio.gather(*(one(r) for r in rows))
 
 async def startup():
-    if not C.BOT_TOKEN or not C.BASE:
-        log.error("BOT_TOKEN va WEBHOOK_BASE_URL kerak")
+    try:
+        await get_main().set_webhook(f"{C.BASE}/wh/main", secret_token=security.hook_secret("main"), allowed_updates=["message", "callback_query"])
+    except Exception as e:
+        log.error("Telegram webhook o'rnatilmadi (%s). BOT_TOKEN va WEBHOOK_BASE_URL ni tekshiring.", type(e).__name__)
         return
-    await get_main().set_webhook(f"{C.BASE}/wh/main", secret_token=security.hook_secret("main"), allowed_updates=["message", "callback_query"])
     try:
         from aiogram.types import BotCommand
         await get_main().set_my_commands([BotCommand(command=c, description=d) for c, d in [
