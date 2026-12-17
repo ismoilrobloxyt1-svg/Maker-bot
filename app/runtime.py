@@ -1,4 +1,5 @@
-import asyncio, logging
+import asyncio, json, logging
+import aiohttp
 from aiogram import Dispatcher
 from aiogram.types import Update
 from sqlalchemy import select
@@ -55,7 +56,37 @@ async def _restore_hooks():
                 log.warning("hook tiklash bot=%s: %s", r.id, type(e).__name__)
     await asyncio.gather(*(one(r) for r in rows))
 
-STATUS = {"bot": "", "webhook": "", "error": "", "pending": 0}
+STATUS = {"bot": "", "webhook": "", "error": "", "pending": 0, "selfcheck": "kutilmoqda"}
+
+async def selfcheck():
+    """Ommaviy domen aynan shu ilovaga ulanganini tekshiradi (404 sababini aniqlash uchun)."""
+    url = f"{C.BASE}/health"
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as cs:
+            async with cs.get(url) as r:
+                txt = await r.text()
+                try:
+                    j = json.loads(txt)
+                except Exception:
+                    j = {}
+                if r.status == 200 and j.get("app") == C.APP_NAME:
+                    if STATUS["selfcheck"] != "ok":
+                        log.info("Domen tekshiruvi: %s shu ilovaga ulangan ✅", C.BASE)
+                    STATUS["selfcheck"] = "ok"
+                    return True
+                STATUS["selfcheck"] = f"XATO: {C.BASE} da boshqa ilova javob beryapti (HTTP {r.status})"
+                log.error("DOMEN TEKSHIRUVI MUVAFFAQIYATSIZ: %s manzilida HTTP %s va ilova=%r. Bu domen ISMOIL BOT MAKER'ga emas, boshqa servisga/eski deployga ulangan. "
+                          "Railway → shu servis → Settings → Networking dagi domenni va Source (repo/branch/Root Directory) ni tekshiring.", url, r.status, j.get("app"))
+    except Exception as e:
+        STATUS["selfcheck"] = f"domen javob bermadi ({type(e).__name__})"
+        log.warning("Domen tekshiruvi: %s ga ulanib bo'lmadi (%s). Deploy endi tugayotgan bo'lishi mumkin.", url, type(e).__name__)
+    return False
+
+async def _selfcheck_loop():
+    for _ in range(6):  # Railway marshrutni deploy tugagach yoqadi — bir necha marta urinib ko'ramiz
+        await asyncio.sleep(20)
+        if await selfcheck():
+            return
 
 async def ensure_main_hook(force=False):
     """Asosiy bot webhook'ini tekshiradi; manzil boshqacha bo'lsa (yoki force) qayta o'rnatadi."""
@@ -91,6 +122,7 @@ async def startup():
         log.error("Telegram webhook o'rnatilmadi (%s). WEBHOOK_BASE_URL/domenni tekshiring.", type(e).__name__)
         return
     spawn(_restore_hooks())
+    spawn(_selfcheck_loop())
 
 async def shutdown():
     for t in list(_tasks):

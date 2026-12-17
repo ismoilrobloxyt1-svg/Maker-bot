@@ -1,7 +1,16 @@
-"""Codespaces'da ishga tushirish oldidan o'zini-o'zi tekshirish:
+"""Codespaces'da ishga tushirish oldidan o'zini-o'zi tekshirish:  bash setup_dev.sh
     pip install -r requirements.txt httpx
     python smoke_test.py
 Telegram tarmog'iga chiqmaydi, vaqtinchalik SQLite bazadan foydalanadi."""
+import sys
+if not ((3, 11) <= sys.version_info[:2] <= (3, 13)):
+    print(f"❌ Python {sys.version.split()[0]} mos emas (kerak: 3.11–3.13). Bu versiyaga tayyor kutubxona yo'q, shuning uchun 'pydantic-core' qurilmaydi.\n   Yechim: bash setup_dev.sh   (kerakli Python'ni o'zi o'rnatadi)")
+    sys.exit(2)
+try:
+    import aiogram, fastapi, sqlalchemy, aiosqlite, cryptography, aiohttp, httpx  # noqa
+except ImportError as _e:
+    print(f"❌ Kutubxona o'rnatilmagan: {_e.name}\n   Yechim: bash setup_dev.sh   (yoki: pip install --prefer-binary -r requirements-dev.txt)")
+    sys.exit(2)
 import asyncio, hashlib, hmac, json, os, sys, time
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -149,6 +158,13 @@ with TestClient(main.app) as c:
             break
         time.sleep(0.2)
     check("/health running", h["status"] == "running", h)
+    check("/health: ilova nomi va build ma'lumoti", h.get("app") == "ismoil-bot-maker" and "build" in h and "selfcheck" in h, h)
+    paths = {(m, r.path) for r in main.app.routes for m in (getattr(r, "methods", None) or [])}
+    check("route: POST /wh/main mavjud", ("POST", "/wh/main") in paths)
+    check("route: POST /wh/{bot_id} mavjud", ("POST", "/wh/{bot_id}") in paths)
+    rg = c.get("/wh/main")
+    check("GET /wh/main diagnostika 200 (404 emas)", rg.status_code == 200 and rg.json().get("endpoint") == "/wh/main", rg.text[:100])
+    check("POST /wh/main noto'g'ri secret → 403 (404 emas)", c.post("/wh/main", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": "bad"}).status_code == 403)
     check("/ sahifa ochiladi", c.get("/").status_code == 200)
     check("initData siz /api/me → 401", c.get("/api/me").status_code == 401)
     check("soxta initData → 401", c.get("/api/me", headers={"X-Init-Data": "user=%7B%7D&hash=0"}).status_code == 401)

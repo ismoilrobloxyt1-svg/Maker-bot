@@ -21,9 +21,22 @@ elif _auto:  # Railway haqiqiy domenni o'zi beradi — namunaviy qiymat e'tiborg
     BASE, BASE_SOURCE = _auto, "Railway avtomatik domeni"
 else:
     BASE, BASE_SOURCE = "", ""
-if BASE and not BASE.startswith("http"):
-    BASE = "https://" + BASE
-BASE = BASE.rstrip("/")
+def _origin(u):
+    """Faqat https://domen qoldiriladi: oxiridagi '/', '/health', '/wh/main' kabi yo'llar webhook manzilini buzmasin."""
+    from urllib.parse import urlsplit
+    sp = urlsplit(u if "://" in u else "https://" + u)
+    host = sp.netloc.strip()
+    if not host:
+        return ""
+    scheme = "http" if host.startswith(("localhost", "127.0.0.1")) else "https"
+    return f"{scheme}://{host}"
+
+BASE_RAW = BASE
+BASE = _origin(BASE) if BASE else ""
+BASE_PATH_STRIPPED = bool(BASE_RAW) and __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(BASE_RAW if "://" in BASE_RAW else "https://" + BASE_RAW).path not in ("", "/")
+APP_NAME = "ismoil-bot-maker"
+BUILD = {"commit": env("RAILWAY_GIT_COMMIT_SHA")[:8], "branch": env("RAILWAY_GIT_BRANCH"), "repo": env("RAILWAY_GIT_REPO_NAME"),
+         "service": env("RAILWAY_SERVICE_NAME"), "env": env("RAILWAY_ENVIRONMENT_NAME")}
 ON_RAILWAY = bool(env("RAILWAY_ENVIRONMENT") or env("RAILWAY_PROJECT_ID"))
 ENC_KEY = env("ENCRYPTION_KEY")
 CARD = env("PAYMENT_CARD", "Admin bilan bog'laning")

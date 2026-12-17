@@ -13,6 +13,8 @@ async def tick():
     try:  # domen o'zgargan yoki webhook o'chib qolgan bo'lsa, o'zi tiklaydi
         from . import runtime
         await runtime.ensure_main_hook()
+        if runtime.STATUS.get('selfcheck') != 'ok':
+            await runtime.selfcheck()
     except Exception as e:
         log.warning("webhook tekshiruvi: %s", type(e).__name__)
     async with SessionLocal() as s:

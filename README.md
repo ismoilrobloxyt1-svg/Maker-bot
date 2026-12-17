@@ -80,8 +80,7 @@ Biror o'zgaruvchi yo'q yoki xato bo'lsa, ilova qulamaydi: Deploy Logs'da "sozlam
 
 ## Ishga tushirishdan oldin tekshiruv (ixtiyoriy, Codespaces'da 1 daqiqa)
 ```
-pip install -r requirements.txt httpx
-python smoke_test.py
+bash setup_dev.sh
 ```
 Barcha qatorlar ✅ bo'lsa, kod to'g'ri ishlayapti (baza mantig'i, referal komissiyasi, promo-kod, kanallarni ajratish, admin himoyasi, API). Telegram'ga ulanmaydi.
 
@@ -93,3 +92,19 @@ Brauzerda `https://DOMENINGIZ/health` oching: `webhook_url` sizning haqiqiy dome
 SMM botda «⭐ Stars olish» tugmasi zamonaviy Mini App ochadi: username + tekshirish, miqdor (50–100 000) va tezkor tugmalar, jami summa, tasdiqlash oynasi, hisobni to'ldirish va profil.
 Bot egasi sozlaydi (o'z botida): `/cfg star_price 220` (1 Stars narxi, so'm), `/cfg card 8600 ... Ism` (to'lov kartasi), `/cfg contact @admin`.
 Narx, chegara va balans faqat server tomonida hisoblanadi; majburiy obuna Mini App'da ham har so'rovda tekshiriladi.
+
+## Webhook 404 Not Found bo'lsa
+1. Brauzerda `https://DOMENINGIZ/wh/main` oching. `{"ok":true,"app":"ismoil-bot-maker","endpoint":"/wh/main"...}` chiqishi kerak (Telegram bu manzilga POST yuboradi).
+   `{"detail":"Not Found"}` yoki "Application not found" chiqsa — domen BOSHQA ilovaga/eski deployga ulangan.
+2. `https://DOMENINGIZ/health` da `app` = `ismoil-bot-maker`, `build.commit` — GitHub'dagi oxirgi commit boshlanishi, `webhook_error` bo'sh, `selfcheck` = `ok` bo'lishi kerak.
+3. Railway → shu servis → **Settings** da tekshiring:
+   - **Source**: Repo `Maker-bot`, Branch `main` (kodni push qilgan branch), **Root Directory** bo'sh (fayllar repo ildizida bo'lsa).
+   - **Deploy → Custom Start Command**: bo'sh qoldiring (yoki `sh start.sh`).
+   - **Networking**: domen aynan shu servisga tegishli, boshqa servis/loyiha domeni emas.
+4. Deployments → oxirgi deploy "Active" va commit nomi yangi ekanini tekshiring.
+
+## Python va kutubxona versiyalari (muhim)
+Loyiha **Python 3.11** da (Railway: `.python-version` + Dockerfile) ishlaydi; 3.11–3.13 mos. Python 3.14 va undan yangisida `pydantic-core` uchun tayyor wheel yo'q,
+`pip` uni Rust bilan qurishga urinadi va **"Failed building wheel for pydantic-core"** xatosi chiqadi.
+Codespaces'da Python versiyasi yangi bo'lsa: `bash setup_dev.sh` — u 3.11/3.12/3.13 ni topadi (yo'q bo'lsa `uv` orqali o'zi o'rnatadi), `.venv` yaratadi, kutubxonalarni o'rnatadi va `smoke_test.py` ni ishga tushiradi.
+(Yoki Codespace'ni `.devcontainer` bilan qayta qurish: Command Palette → "Codespaces: Rebuild Container".)

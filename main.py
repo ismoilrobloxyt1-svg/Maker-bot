@@ -1,4 +1,4 @@
-import asyncio, logging
+import asyncio, logging, os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException, Header
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
@@ -21,6 +21,10 @@ async def boot(app):
     """Og'ir ishga tushirish ishlari FONDA bajariladi: server darhol port ochadi,
     Railway healthcheck (/health) kechikmasdan javob oladi va konteyner o'ldirilmaydi."""
     try:
+        routes = sorted(f"{'/'.join(sorted(r.methods - {'HEAD'}))} {r.path}" for r in app.routes if getattr(r, "methods", None) and r.path.startswith(("/wh", "/health")))
+        log.info("Ilova: %s | build: %s | cwd: %s | webhook marshrutlari: %s", C.APP_NAME, C.BUILD, os.getcwd(), routes)
+        if C.BASE_PATH_STRIPPED:
+            log.warning("WEBHOOK_BASE_URL ichida yo'l bor edi — faqat domen ishlatiladi: %s", C.BASE)
         log.info("[1/5] Sozlamalar tekshirilmoqda")
         problems = security.check_config()
         if problems:
@@ -118,7 +122,13 @@ async def health():
     st = app.state.setup
     return {"ok": True, "status": "setup_required" if st else ("running" if app.state.ready else "starting"), "missing": [k for k, _ in st],
             "bot": runtime.STATUS["bot"], "webhook_url": runtime.STATUS["webhook"], "webhook_error": runtime.STATUS["error"],
-            "pending_updates": runtime.STATUS["pending"], "base_source": C.BASE_SOURCE}
+            "pending_updates": runtime.STATUS["pending"], "base_source": C.BASE_SOURCE, "base": C.BASE,
+            "app": C.APP_NAME, "build": C.BUILD, "cwd": os.getcwd(), "selfcheck": runtime.STATUS["selfcheck"]}
+
+@app.get("/wh/main")
+async def wh_main_info():
+    """Brauzerda tekshirish uchun: endpoint mavjudligini ko'rsatadi (Telegram POST yuboradi)."""
+    return {"ok": True, "app": C.APP_NAME, "endpoint": "/wh/main", "accepts": "POST (Telegram)"}
 
 @app.post("/wh/main")
 async def wh_main(req: Request, x_telegram_bot_api_secret_token: str = Header("")):
