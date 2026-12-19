@@ -1,112 +1,85 @@
-import base64, hashlib, hmac, json, logging, re, time
+import base64
+import hashlib
+import hmac
+import json
+import time
 from urllib.parse import parse_qsl
+
 from cryptography.fernet import Fernet, InvalidToken
-from . import config as C
 
-class ConfigError(RuntimeError):
-    pass
+from app.config import get_settings
 
-def _fernet_key() -> bytes:
-    """To'g'ri Fernet kaliti (44 belgi) bo'lsa o'zgarishsiz ishlatiladi (eski ma'lumotlar buzilmaydi).
-    Aks holda ixtiyoriy uzun matndan SHA-256 orqali barqaror kalit hosil qilinadi."""
-    raw = C.ENC_KEY
-    if not raw:
-        raise ConfigError("ENCRYPTION_KEY o'rnatilmagan")
+
+def _fernet() -> Fernet:
+    settings = get_settings()
+    secret = settings.token_encryption_key
+    if not secret:
+        if settings.dev_mode:
+            secret = "dev-only-insecure-token-encryption-key"
+        else:
+            raise RuntimeError("TOKEN_ENCRYPTION_KEY is not set")
+    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest())
+    return Fernet(key)
+
+
+def encrypt_text(value: str) -> str:
+    return _fernet().encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_text(value: str | None) -> str:
+    if not value:
+        raise ValueError("Empty encrypted value")
     try:
-        if len(raw) == 44 and len(base64.urlsafe_b64decode(raw.encode())) == 32:
-            return raw.encode()
-    except Exception:
-        pass
-    if len(raw) < 16:
-        raise ConfigError("ENCRYPTION_KEY juda qisqa (kamida 16 belgi)")
-    return base64.urlsafe_b64encode(hashlib.sha256(("ismoil-bot-maker|" + raw).encode()).digest())
+        return _fernet().decrypt(value.encode("ascii")).decode("utf-8")
+    except InvalidToken as exc:
+        raise ValueError("Cannot decrypt token. Check TOKEN_ENCRYPTION_KEY.") from exc
 
-_f = None
-def fernet():
-    global _f
-    if _f is None:
-        _f = Fernet(_fernet_key())
-    return _f
 
-def key_fingerprint() -> str:
-    return hashlib.sha256(b"fp|" + _fernet_key()).hexdigest()[:24]
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
 
-def enc(s: str) -> str:
-    return fernet().encrypt(s.encode()).decode()
 
-def dec(s: str) -> str:
+def validate_init_data(
+    init_data: str,
+    bot_token: str,
+    max_age: int = 86400,
+    now_ts: int | None = None,
+) -> dict:
+    """Validate Telegram WebApp initData and return the Telegram user object."""
+    if not init_data or not bot_token:
+        raise ValueError("initData yoki bot token yo'q")
+    pairs = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=False))
+    received_hash = pairs.pop("hash", "")
+    if not received_hash:
+        raise ValueError("initData hash yo'q")
+    check_string = "\n".join(f"{key}={pairs[key]}" for key in sorted(pairs))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    calculated = hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(calculated, received_hash):
+        raise ValueError("initData imzosi noto'g'ri")
     try:
-        return fernet().decrypt(s.encode()).decode()
-    except InvalidToken:
-        raise ValueError("ENCRYPTION_KEY o'zgargan: saqlangan bot tokenlarini ochib bo'lmadi")
-
-def check_config():
-    """Majburiy sozlamalarni tekshiradi. Qaytaradi: [(o'zgaruvchi, muammo va yechim), ...]"""
-    p = []
-    if not re.fullmatch(r"\d{6,}:[A-Za-z0-9_-]{30,}", C.BOT_TOKEN or ""):
-        p.append(("BOT_TOKEN", "Yo'q yoki noto'g'ri. @BotFather bergan to'liq tokenni kiriting (123456:ABC...)."))
-    if not (C.BASE or "").startswith("https://"):
-        why = "Namunaviy qiymat (your-app...) qoldirilgan. Variables'dan WEBHOOK_BASE_URL ni O'CHIRING — Railway domenini o'zi aniqlaydi — yoki haqiqiy domenni yozing." if C.BASE_PLACEHOLDER else "Domen topilmadi. Railway → Settings → Networking → Generate Domain bosing (WEBHOOK_BASE_URL kiritish shart emas)."
-        p.append(("WEBHOOK_BASE_URL", why))
-    if not C.ENC_KEY:
-        p.append(("ENCRYPTION_KEY", "O'rnatilmagan. Railway → Variables'ga kamida 32 belgili tasodifiy matn kiriting (pastdagi yo'riqnomaga qarang)."))
-    elif len(C.ENC_KEY) < 16:
-        p.append(("ENCRYPTION_KEY", "Juda qisqa. Kamida 16 (tavsiya: 32+) belgi bo'lsin."))
-    if C.ON_RAILWAY and not C.RAW_DB:
-        p.append(("DATABASE_URL", "Yo'q. Railway'da PostgreSQL qo'shing va Variables → Add Reference orqali Postgres'dagi DATABASE_URL ni ulang (aks holda ma'lumotlar yo'qoladi)."))
-    return p
-
-def sha(s: str) -> str:
-    return hashlib.sha256(s.encode()).hexdigest()
-
-def verify_init(init: str, token: str, max_age: int = 86400):
-    """Telegram Mini App initData ni server tomonida tekshirish."""
+        auth_date = int(pairs.get("auth_date", "0"))
+    except ValueError as exc:
+        raise ValueError("auth_date noto'g'ri") from exc
+    current = int(time.time()) if now_ts is None else now_ts
+    if auth_date <= 0 or current - auth_date > max_age:
+        raise ValueError("initData muddati tugagan")
+    if auth_date > current + 300:
+        raise ValueError("auth_date kelajakda")
     try:
-        d = dict(parse_qsl(init, keep_blank_values=True))
-        h = d.pop("hash", None)
-        if not h:
-            return None
-        check = "\n".join(f"{k}={v}" for k, v in sorted(d.items()))
-        secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
-        if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), h):
-            return None
-        if time.time() - int(d.get("auth_date", 0)) > max_age:
-            return None
-        return json.loads(d["user"])
-    except Exception:
-        return None
+        user = json.loads(pairs.get("user", "{}"))
+    except json.JSONDecodeError as exc:
+        raise ValueError("initData user noto'g'ri") from exc
+    if not isinstance(user, dict) or not user.get("id"):
+        raise ValueError("initData foydalanuvchisi yo'q")
+    return user
 
-def _key():
-    return hashlib.sha256(("tok" + C.BOT_TOKEN + C.ENC_KEY).encode()).digest()  # ENC_KEY mavjudligi check_config da tekshiriladi
 
-def sign_token(uid: int, ttl: int = 6 * 3600) -> str:
-    exp = int(time.time()) + ttl
-    p = f"{uid}.{exp}"
-    return p + "." + hmac.new(_key(), p.encode(), hashlib.sha256).hexdigest()[:32]
-
-def verify_token(t: str):
-    try:
-        uid, exp, sig = t.split(".")
-        good = hmac.new(_key(), f"{uid}.{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-        if hmac.compare_digest(sig, good) and int(exp) > time.time():
-            return int(uid)
-    except Exception:
-        pass
-    return None
-
-def hook_secret(name: str) -> str:
-    return hmac.new(_key(), name.encode(), hashlib.sha256).hexdigest()[:40]
-
-class _Mask(logging.Filter):
-    rx = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
-    def filter(self, r):
-        r.msg = self.rx.sub("[TOKEN]", str(r.msg))
-        if r.args:
-            r.args = tuple(self.rx.sub("[TOKEN]", str(a)) if isinstance(a, str) else a for a in (r.args if isinstance(r.args, tuple) else (r.args,)))
-        return True
-
-def install_log_mask():
-    for h in logging.getLogger().handlers:
-        h.addFilter(_Mask())
-    logging.getLogger("uvicorn.access").addFilter(_Mask())
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+def sign_init_data(fields: dict, bot_token: str) -> str:
+    """Helper used by tests to create valid Telegram initData."""
+    pairs = {k: str(v) for k, v in fields.items() if v is not None}
+    check_string = "\n".join(f"{key}={pairs[key]}" for key in sorted(pairs))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    pairs["hash"] = hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    from urllib.parse import urlencode
+    return urlencode(pairs)

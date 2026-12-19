@@ -1,6 +1,11 @@
-.env
+.venv/
 __pycache__/
 *.pyc
+*.pyo
+.env
 *.db
+*.sqlite3
+.pytest_cache/
+dist/
 *.zip
-smoke.db
+.DS_Store

@@ -1,214 +1,534 @@
-from datetime import datetime
-from sqlalchemy import BigInteger, String, Integer, Boolean, DateTime, Text, JSON, Float, UniqueConstraint, Index
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as mc
+from datetime import datetime, timezone
 
-def now():
-    return datetime.utcnow()
+from sqlalchemy import (
+    JSON, Boolean, DateTime, ForeignKey, Integer, String, Text,
+    UniqueConstraint, Index,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
 
 class Base(DeclarativeBase):
     pass
 
-BI = BigInteger
 
-class User(Base):  # platforma foydalanuvchisi
+class User(Base):
     __tablename__ = "users"
-    id: Mapped[int] = mc(BI, primary_key=True)
-    name: Mapped[str] = mc(String(200), default="")
-    username: Mapped[str | None] = mc(String(100), nullable=True)
-    balance: Mapped[int] = mc(BI, default=0)   # hamyon (to'ldirilgan)
-    earn: Mapped[int] = mc(BI, default=0)      # referal daromadi (yechiladigan)
-    ref_by: Mapped[int | None] = mc(BI, nullable=True)
-    banned: Mapped[bool] = mc(Boolean, default=False)
-    created: Mapped[datetime] = mc(DateTime, default=now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    telegram_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    first_name: Mapped[str] = mapped_column(String(128), default="")
+    last_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language: Mapped[str] = mapped_column(String(8), default="uz")
+    balance: Mapped[int] = mapped_column(Integer, default=0)
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    referral_code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class AdminUser(Base):
+
+class Admin(Base):
     __tablename__ = "admins"
-    id: Mapped[int] = mc(BI, primary_key=True)
-    perms: Mapped[list] = mc(JSON, default=list)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    role: Mapped[str] = mapped_column(String(16), default="admin")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Setting(Base):
-    __tablename__ = "settings"
-    key: Mapped[str] = mc(String(60), primary_key=True)
-    value: Mapped[str] = mc(Text, default="")
 
-class TBot(Base):  # yaratilgan bot (tenant)
-    __tablename__ = "bots"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    owner_id: Mapped[int] = mc(BI, index=True)
-    type: Mapped[str] = mc(String(20))
-    token_enc: Mapped[str] = mc(Text)
-    token_hash: Mapped[str] = mc(String(64), unique=True)
-    tg_id: Mapped[int] = mc(BI, default=0)
-    username: Mapped[str] = mc(String(100), default="")
-    name: Mapped[str] = mc(String(200), default="")
-    secret: Mapped[str] = mc(String(64))
-    status: Mapped[str] = mc(String(12), default="active")  # active|paused|expired|blocked
-    trial_start: Mapped[datetime] = mc(DateTime, default=now)
-    expires: Mapped[datetime] = mc(DateTime)
-    paid_once: Mapped[bool] = mc(Boolean, default=False)
-    warn2: Mapped[bool] = mc(Boolean, default=False)
-    warn1: Mapped[bool] = mc(Boolean, default=False)
-    sub_channel: Mapped[str | None] = mc(String(80), nullable=True)    # faqat obunani tekshirish
-    promo_channel: Mapped[str | None] = mc(String(80), nullable=True)  # faqat promo e'lonlari
-    order_channel: Mapped[str | None] = mc(String(80), nullable=True)  # faqat buyurtmalar
-    cfg: Mapped[dict] = mc(JSON, default=dict)
-    created: Mapped[datetime] = mc(DateTime, default=now)
+class BotType(Base):
+    __tablename__ = "bot_types"
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    emoji: Mapped[str] = mapped_column(String(8), default="🤖")
+    tagline: Mapped[str] = mapped_column(String(255), default="")
+    price: Mapped[int] = mapped_column(Integer, default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class BotInstance(Base):
+    __tablename__ = "bot_instances"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    bot_type: Mapped[str] = mapped_column(ForeignKey("bot_types.key"), index=True)
+    name: Mapped[str] = mapped_column(String(128), default="")
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    telegram_bot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    start_message: Mapped[str] = mapped_column(Text, default="")
+    buttons: Mapped[list] = mapped_column(JSON, default=list)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="running", index=True)
+    status_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+    subscription_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    subscription_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_expiry_notice: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BotDraft(Base):
+    __tablename__ = "bot_drafts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    bot_type: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(128), default="")
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    telegram_bot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    token_encrypted: Mapped[str] = mapped_column(Text)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    description: Mapped[str] = mapped_column(Text, default="")
+    start_message: Mapped[str] = mapped_column(Text, default="")
+    buttons: Mapped[list] = mapped_column(JSON, default=list)
+    promo_code_id: Mapped[int | None] = mapped_column(ForeignKey("promo_codes.id"), nullable=True)
+    discount_som: Mapped[int] = mapped_column(Integer, default=0)
+    amount_som: Mapped[int] = mapped_column(Integer, default=0)
+    stars: Mapped[int] = mapped_column(Integer, default=0)
+    is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft")  # draft, awaiting_payment, completed, canceled
+    bot_id: Mapped[int | None] = mapped_column(ForeignKey("bot_instances.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ScopeMember(Base):
+    __tablename__ = "scope_members"
+    __table_args__ = (UniqueConstraint("scope", "user_id", name="uq_scope_member"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
 
 class Payment(Base):
     __tablename__ = "payments"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mc(BI, index=True)
-    bot_id: Mapped[int | None] = mc(Integer, nullable=True, index=True)
-    kind: Mapped[str] = mc(String(10))      # topup|sub
-    method: Mapped[str] = mc(String(10), default="card")  # card|wallet
-    amount: Mapped[int] = mc(BI)
-    months: Mapped[int] = mc(Integer, default=1)
-    status: Mapped[str] = mc(String(10), default="pending")  # pending|approved|rejected|refunded
-    note: Mapped[str] = mc(String(200), default="")
-    created: Mapped[datetime] = mc(DateTime, default=now)
-    decided: Mapped[datetime | None] = mc(DateTime, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(64), default="maker", index=True)
+    purpose: Mapped[str] = mapped_column(String(32))  # topup, new_bot, renewal
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    amount_som: Mapped[int] = mapped_column(Integer, default=0)
+    bonus_som: Mapped[int] = mapped_column(Integer, default=0)
+    stars: Mapped[int] = mapped_column(Integer, default=0)
+    provider: Mapped[str] = mapped_column(String(32), default="telegram_stars")
+    charge_id: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    promo_code_id: Mapped[int | None] = mapped_column(ForeignKey("promo_codes.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-class Commission(Base):
-    __tablename__ = "commissions"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    referrer_id: Mapped[int] = mc(BI, index=True)
-    payer_id: Mapped[int] = mc(BI)
-    payment_id: Mapped[int] = mc(Integer, unique=True)
-    amount: Mapped[int] = mc(BI)
-    status: Mapped[str] = mc(String(10), default="active")  # active|canceled
-    created: Mapped[datetime] = mc(DateTime, default=now)
 
-class Withdraw(Base):
-    __tablename__ = "withdraws"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mc(BI, index=True)
-    amount: Mapped[int] = mc(BI)
-    card: Mapped[str] = mc(String(100))
-    status: Mapped[str] = mc(String(10), default="pending")  # pending|approved|rejected
-    created: Mapped[datetime] = mc(DateTime, default=now)
+class Transaction(Base):
+    __tablename__ = "transactions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(64), default="maker")
+    amount: Mapped[int] = mapped_column(Integer)
+    type: Mapped[str] = mapped_column(String(32))
+    description: Mapped[str] = mapped_column(String(255), default="")
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Promo(Base):  # bot_id NULL = platforma promo-kodi
-    __tablename__ = "promos"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int | None] = mc(Integer, nullable=True, index=True)
-    code: Mapped[str] = mc(String(40))
-    kind: Mapped[str] = mc(String(10))  # percent|fixed|bonus
-    value: Mapped[int] = mc(BI)
-    expires: Mapped[datetime | None] = mc(DateTime, nullable=True)
-    max_uses: Mapped[int] = mc(Integer, default=0)   # 0 = cheksiz
-    per_user: Mapped[int] = mc(Integer, default=1)
-    used: Mapped[int] = mc(Integer, default=0)
-    active: Mapped[bool] = mc(Boolean, default=True)
-    created: Mapped[datetime] = mc(DateTime, default=now)
 
-class PromoUse(Base):
-    __tablename__ = "promo_uses"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    promo_id: Mapped[int] = mc(Integer, index=True)
-    user_id: Mapped[int] = mc(BI)
-    created: Mapped[datetime] = mc(DateTime, default=now)
+class ReferralEdge(Base):
+    __tablename__ = "referral_edges"
+    __table_args__ = (UniqueConstraint("scope", "referred_id", name="uq_referral_referred_scope"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64), index=True)
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    referred_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-# ---------- Tenant jadvallari (hammasida bot_id bor) ----------
-class BUser(Base):
-    __tablename__ = "bot_users"
-    __table_args__ = (UniqueConstraint("bot_id", "tg_id"),)
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    tg_id: Mapped[int] = mc(BI)
-    name: Mapped[str] = mc(String(200), default="")
-    username: Mapped[str | None] = mc(String(100), nullable=True)
-    balance: Mapped[int] = mc(BI, default=0)
-    points: Mapped[int] = mc(BI, default=0)
-    ref_by: Mapped[int | None] = mc(BI, nullable=True)
-    ref_paid: Mapped[bool] = mc(Boolean, default=False)
-    banned: Mapped[bool] = mc(Boolean, default=False)
-    state: Mapped[str] = mc(String(40), default="")
-    promo: Mapped[str] = mc(String(40), default="")
-    last_daily: Mapped[str] = mc(String(10), default="")
-    joined: Mapped[datetime] = mc(DateTime, default=now)
 
-class Category(Base):
-    __tablename__ = "categories"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    title: Mapped[str] = mc(String(120))
-    image: Mapped[str | None] = mc(Text, nullable=True)
+class ReferralSetting(Base):
+    __tablename__ = "referral_settings"
+    scope: Mapped[str] = mapped_column(String(64), primary_key=True)
+    percent: Mapped[int] = mapped_column(Integer, default=20)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    hold_hours: Mapped[int] = mapped_column(Integer, default=24)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Item(Base):  # product|gift|nft|movie|task
-    __tablename__ = "items"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    kind: Mapped[str] = mc(String(10), index=True)
-    cat_id: Mapped[int | None] = mc(Integer, nullable=True)
-    title: Mapped[str] = mc(String(200))
-    descr: Mapped[str] = mc(Text, default="")
-    price: Mapped[float] = mc(Float, default=0)  # so'm | TON | task uchun ball
-    qty: Mapped[int] = mc(Integer, default=0)
-    image: Mapped[str | None] = mc(Text, nullable=True)
-    extra: Mapped[dict] = mc(JSON, default=dict)
-    active: Mapped[bool] = mc(Boolean, default=True)
-    created: Mapped[datetime] = mc(DateTime, default=now)
 
-class Order(Base):  # order|rent|reward|topup
+class ReferralCommission(Base):
+    __tablename__ = "referral_commissions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64), index=True)
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    referred_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source_type: Mapped[str] = mapped_column(String(24), default="payment")
+    source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    base_amount: Mapped[int] = mapped_column(Integer, default=0)
+    percent: Mapped[int] = mapped_column(Integer, default=0)
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SupportTicket(Base):
+    __tablename__ = "support_tickets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    subject: Mapped[str] = mapped_column(String(160), default="Murojaat")
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SupportMessage(Base):
+    __tablename__ = "support_messages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id"), index=True)
+    sender: Mapped[str] = mapped_column(String(8))  # user / admin
+    sender_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UserState(Base):
+    __tablename__ = "user_states"
+    __table_args__ = (UniqueConstraint("user_id", "scope", name="uq_user_state"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(64), default="maker")
+    state: Mapped[str] = mapped_column(String(48), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BotChannel(Base):
+    __tablename__ = "bot_channels"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_instance_id: Mapped[int | None] = mapped_column(ForeignKey("bot_instances.id"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)  # mandatory, promo, orders
+    chat_id: Mapped[str] = mapped_column(String(128))
+    username: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    invite_link: Mapped[str | None] = mapped_column(Text, nullable=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+    __table_args__ = (UniqueConstraint("scope", "code", name="uq_promo_scope_code"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(12), default="percent")  # percent, fixed, bonus
+    value: Mapped[int] = mapped_column(Integer, default=0)
+    max_uses: Mapped[int] = mapped_column(Integer, default=100)
+    used_count: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PromoRedemption(Base):
+    __tablename__ = "promo_redemptions"
+    __table_args__ = (UniqueConstraint("promo_code_id", "user_id", name="uq_promo_user"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    promo_code_id: Mapped[int] = mapped_column(ForeignKey("promo_codes.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(64), default="maker")
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Broadcast(Base):
+    __tablename__ = "broadcasts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    admin_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    sent: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SystemSetting(Base):
+    __tablename__ = "system_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[object] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- Game Bot -----------------------------
+class Game(Base):
+    __tablename__ = "games"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    emoji: Mapped[str] = mapped_column(String(8), default="🎮")
+    time_per_question: Mapped[int] = mapped_column(Integer, default=20)
+    points_per_correct: Mapped[int] = mapped_column(Integer, default=10)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    questions: Mapped[list] = mapped_column(JSON, default=list)  # [{q, options, answer}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GameProfile(Base):
+    __tablename__ = "game_profiles"
+    __table_args__ = (UniqueConstraint("bot_id", "user_id", name="uq_game_profile"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    games_played: Mapped[int] = mapped_column(Integer, default=0)
+    correct_answers: Mapped[int] = mapped_column(Integer, default=0)
+    total_answers: Mapped[int] = mapped_column(Integer, default=0)
+    last_bonus_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GameSession(Base):
+    __tablename__ = "game_sessions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    game_id: Mapped[int] = mapped_column(ForeignKey("games.id"))
+    order: Mapped[list] = mapped_column(JSON, default=list)
+    current_index: Mapped[int] = mapped_column(Integer, default=0)
+    correct_count: Mapped[int] = mapped_column(Integer, default=0)
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ----------------------------- Donate Bot -----------------------------
+class ProductCategory(Base):
+    __tablename__ = "product_categories"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    emoji: Mapped[str] = mapped_column(String(8), default="🎁")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Product(Base):
+    __tablename__ = "products"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("product_categories.id"), index=True)
+    name: Mapped[str] = mapped_column(String(140))
+    description: Mapped[str] = mapped_column(Text, default="")
+    price_som: Mapped[int] = mapped_column(Integer, default=0)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- Orders (Donate / Payment / SMM) -----------------------------
+class Order(Base):
     __tablename__ = "orders"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    user_id: Mapped[int] = mc(BI, index=True)
-    kind: Mapped[str] = mc(String(10), default="order")
-    item_id: Mapped[int | None] = mc(Integer, nullable=True)
-    title: Mapped[str] = mc(String(250), default="")
-    amount: Mapped[int] = mc(BI, default=0)
-    status: Mapped[str] = mc(String(10), default="new")  # new|work|done|canceled
-    extra: Mapped[dict] = mc(JSON, default=dict)
-    starts: Mapped[datetime | None] = mc(DateTime, nullable=True)
-    ends: Mapped[datetime | None] = mc(DateTime, nullable=True)
-    chan_msg: Mapped[int | None] = mc(BI, nullable=True)
-    created: Mapped[datetime] = mc(DateTime, default=now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    order_type: Mapped[str] = mapped_column(String(16), index=True)  # donate, payment, smm
+    item_name: Mapped[str] = mapped_column(String(200))
+    category_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    product_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    service_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    link: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    amount_som: Mapped[int] = mapped_column(Integer, default=0)
+    discount_som: Mapped[int] = mapped_column(Integer, default=0)
+    total_som: Mapped[int] = mapped_column(Integer, default=0)
+    stars: Mapped[int] = mapped_column(Integer, default=0)
+    promo_code_id: Mapped[int | None] = mapped_column(ForeignKey("promo_codes.id"), nullable=True)
+    charge_id: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending_payment", index=True)
+    provider_order_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Tx(Base):
-    __tablename__ = "txs"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    user_id: Mapped[int] = mc(BI, index=True)
-    kind: Mapped[str] = mc(String(10))  # balance|points
-    amount: Mapped[int] = mc(BI)
-    note: Mapped[str] = mc(String(200), default="")
-    created: Mapped[datetime] = mc(DateTime, default=now)
 
+class PaymentPackage(Base):
+    __tablename__ = "payment_packages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    amount_som: Mapped[int] = mapped_column(Integer)
+    bonus_som: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ----------------------------- Contest Bot -----------------------------
 class Contest(Base):
     __tablename__ = "contests"
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer, index=True)
-    title: Mapped[str] = mc(String(200))
-    prize: Mapped[str] = mc(String(300), default="")
-    winners: Mapped[int] = mc(Integer, default=1)
-    ends: Mapped[datetime] = mc(DateTime)
-    status: Mapped[str] = mc(String(10), default="active")
-    result: Mapped[list] = mc(JSON, default=list)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    prize: Mapped[str] = mapped_column(String(200), default="")
+    emoji: Mapped[str] = mapped_column(String(8), default="🏆")
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    winners_count: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-class Entry(Base):
-    __tablename__ = "contest_entries"
-    __table_args__ = (UniqueConstraint("contest_id", "user_id"),)
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    contest_id: Mapped[int] = mc(Integer, index=True)
-    bot_id: Mapped[int] = mc(Integer)
-    user_id: Mapped[int] = mc(BI)
 
-class TaskDone(Base):
-    __tablename__ = "task_done"
-    __table_args__ = (UniqueConstraint("bot_id", "user_id", "item_id", "day"),)
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer)
-    user_id: Mapped[int] = mc(BI)
-    item_id: Mapped[int] = mc(Integer)
-    day: Mapped[str] = mc(String(10))
+class ContestParticipant(Base):
+    __tablename__ = "contest_participants"
+    __table_args__ = (UniqueConstraint("contest_id", "user_id", name="uq_contest_user"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contest_id: Mapped[int] = mapped_column(ForeignKey("contests.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    entries: Mapped[int] = mapped_column(Integer, default=1)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Fav(Base):
-    __tablename__ = "favs"
-    __table_args__ = (UniqueConstraint("bot_id", "user_id", "item_id"),)
-    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
-    bot_id: Mapped[int] = mc(Integer)
-    user_id: Mapped[int] = mc(BI)
-    item_id: Mapped[int] = mc(Integer)
 
-TENANT_TABLES = [BUser, Category, Item, Order, Tx, Contest, Entry, TaskDone, Fav]
+class ContestInvite(Base):
+    __tablename__ = "contest_invites"
+    __table_args__ = (UniqueConstraint("contest_id", "referred_id", name="uq_contest_invite"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contest_id: Mapped[int] = mapped_column(ForeignKey("contests.id"), index=True)
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    referred_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContestWinner(Base):
+    __tablename__ = "contest_winners"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contest_id: Mapped[int] = mapped_column(ForeignKey("contests.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    place: Mapped[int] = mapped_column(Integer, default=1)
+    awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- Cinema Bot -----------------------------
+class Movie(Base):
+    __tablename__ = "movies"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(80), default="Boshqa", index=True)
+    poster_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    video_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    telegram_file_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    country: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    duration: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    rating: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MovieFavorite(Base):
+    __tablename__ = "movie_favorites"
+    __table_args__ = (UniqueConstraint("movie_id", "user_id", name="uq_movie_favorite"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- Sticker Bot -----------------------------
+class StickerPack(Base):
+    __tablename__ = "sticker_packs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    title: Mapped[str] = mapped_column(String(128))
+    emoji: Mapped[str] = mapped_column(String(16), default="😀")
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- AI Bot -----------------------------
+class AIConversation(Base):
+    __tablename__ = "ai_conversations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(160), default="Yangi suhbat")
+    mode: Mapped[str] = mapped_column(String(24), default="chat")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AIMessage(Base):
+    __tablename__ = "ai_messages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("ai_conversations.id"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- SMM Bot -----------------------------
+class SMMService(Base):
+    __tablename__ = "smm_services"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    category: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    description: Mapped[str] = mapped_column(Text, default="")
+    price_per_1000_som: Mapped[int] = mapped_column(Integer, default=0)
+    min_quantity: Mapped[int] = mapped_column(Integer, default=100)
+    max_quantity: Mapped[int] = mapped_column(Integer, default=10000)
+    delivery_mode: Mapped[str] = mapped_column(String(12), default="auto")  # auto / manual
+    provider_service_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ----------------------------- Referral Stars Bot -----------------------------
+class StarsReward(Base):
+    __tablename__ = "stars_rewards"
+    __table_args__ = (UniqueConstraint("bot_id", "referred_user_id", name="uq_stars_reward_referred"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    referred_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    stars: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="earned")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StarsWithdrawal(Base):
+    __tablename__ = "stars_withdrawals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[int] = mapped_column(ForeignKey("bot_instances.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    stars: Mapped[int] = mapped_column(Integer, default=50)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending, delivered, rejected
+    delivery_method: Mapped[str] = mapped_column(String(24), default="manual")
+    gift_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
